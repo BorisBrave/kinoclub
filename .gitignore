@@ -1,0 +1,10 @@
+.cache/
+letterboxd-source.html
+.serena/
+site/node_modules/
+site/dist/
+site/.vite/
+site/.env*
+!site/.env.example
+site/qa/
+kinoclub-site.zip

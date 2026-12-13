@@ -1,0 +1,22 @@
+{
+  "name": "Киноклуб",
+  "telegramUrl": "",
+  "rounds": [
+    {
+      "id": "01",
+      "createdAt": "2026-12-13T15:32:11.952Z",
+      "candidateIds": [
+        "spider-man-into-the-spider-verse",
+        "little-women-2019",
+        "tokyo-sonata"
+      ],
+      "winnerId": null,
+      "meetingDate": "",
+      "pollUrl": "",
+      "watchedAt": null,
+      "discussedAt": null,
+      "rating": null,
+      "notes": ""
+    }
+  ]
+}
