@@ -3,9 +3,9 @@ import {eligibleForImdb,isIndian} from './imdb-rules.mjs';
 
 const {films,rules,snapshotDate}=JSON.parse(await readFile('site/public/data/imdb.json','utf8'));
 const year=Number(snapshotDate.slice(0,4));
-if(!films.length||!films.every(f=>eligibleForImdb(f,rules,year))||films.filter(isIndian).length>rules.indiaLimit)throw Error('Invalid public IMDb pool');
+if(!films.length||!films.every(f=>eligibleForImdb(f,rules,year))||(rules.excludeIndia&&films.some(isIndian)))throw Error('Invalid public IMDb pool');
 const literal=value=>`'${JSON.stringify(value).replaceAll("'","''")}'::jsonb`;
-const settings={...rules,count:films.length,recentFromYear:year-rules.recentYears+1,indiaIds:films.filter(isIndian).map(f=>f.id),snapshotDate};
+const settings={...rules,count:films.length,recentFromYear:year-rules.recentYears+1,snapshotDate};
 await writeFile('.cache/imdb-update.sql',`begin;
 select id from kinoclub_private.room where id for update;
 update kinoclub_private.films set eligible_imdb=false where eligible_imdb;

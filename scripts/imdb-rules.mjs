@@ -1,4 +1,4 @@
-export const DEFAULT_IMDB_RULES=Object.freeze({minRating:7.5,minVotes:50000,recentMinVotes:10000,recentYears:2,minRuntime:70,includeAnimation:true,requireKnownCountry:true,indiaLimit:10});
+export const DEFAULT_IMDB_RULES=Object.freeze({minRating:7.5,minVotes:50000,recentMinVotes:10000,recentYears:2,minRuntime:70,includeAnimation:true,requireKnownCountry:true,excludeIndia:true});
 export function eligibleForImdb(film,rules=DEFAULT_IMDB_RULES,currentYear=new Date().getUTCFullYear()){
   const recent=Number(film.year)>=currentYear-rules.recentYears+1;
   return Number(film.year)<=currentYear&&Number(film.imdbRating)>=rules.minRating&&Number(film.imdbVotes)>=(recent?rules.recentMinVotes:rules.minVotes)
@@ -19,6 +19,5 @@ export function selectImdbPool(films,letterboxd,rules=DEFAULT_IMDB_RULES,current
     if(!/^tt\d+$/.test(f.imdbId)||seen.has(f.imdbId)||knownIds.has(f.id)||knownImdb.has(f.imdbId)||!eligibleForImdb(f,rules,currentYear))return false;
     seen.add(f.imdbId);return true;
   });
-  const india=eligible.filter(isIndian).sort((a,b)=>b.imdbRating-a.imdbRating||b.imdbVotes-a.imdbVotes||a.imdbId.localeCompare(b.imdbId)).slice(0,rules.indiaLimit);
-  return [...eligible.filter(f=>!isIndian(f)),...india];
+  return eligible.filter(f=>!rules.excludeIndia||!isIndian(f));
 }

@@ -98,8 +98,8 @@ test('IMDb catalog is disjoint from Letterboxd and keeps agreed feature-film thr
   const knownIds=new Set(catalog.films.map(f=>f.id));
   const knownImdb=new Set(catalog.films.map(f=>f.imdbId).filter(Boolean));
   const year=Number(imdb.snapshotDate.slice(0,4));
-  assert.equal(imdb.films.length,800);
-  assert.equal(imdb.films.filter(f=>f.countries.includes('India')).length,10);
+  assert.equal(imdb.films.length,790);
+  assert.equal(imdb.films.filter(f=>f.countries.includes('India')).length,0);
   assert.equal(new Set(imdb.films.map(f=>f.imdbId)).size,imdb.films.length);
   for(const f of imdb.films){
     assert.ok(!knownIds.has(f.id)&&!knownImdb.has(f.imdbId));
