@@ -4,6 +4,7 @@ import { titleOf, genresOf, GENRES, formatDate, currentRound, watchedIds, filmSt
 import './club.css';
 import '@fontsource-variable/manrope';
 import { ClubProvider, useClub, Voting } from './voting.jsx';
+import { russianAnnotation } from './annotations.mjs';
 
 const asset = name => `${import.meta.env.BASE_URL}assets/${name}`;
 const safeTelegram = value => /^https:\/\/t\.me\/[\w/]+(?:\?[^\s]*)?$/.test(value || '') ? value : null;
@@ -13,6 +14,14 @@ function Poster({ film, ...props }) {
   return failed || !film.poster ? <div className="poster-fallback" role="img" aria-label={`Постер недоступен: ${titleOf(film)}`}><FilmSlate size={44}/><span>{titleOf(film)}</span></div> : <img src={film.poster} alt={`Постер «${titleOf(film)}»`} onError={() => setFailed(true)} {...props}/>;
 }
 function MovieDialog({ film, club, onClose }) {
+  const active=currentRound(club)?.candidateIds.includes(film.id);
+  const [overviewRu,setOverviewRu]=useState(film.overviewRu||''),[translationError,setTranslationError]=useState(''),[translationAttempt,setTranslationAttempt]=useState(0);
+  useEffect(()=>{
+    if(!active||film.overviewRu){setOverviewRu(film.overviewRu||'');return;}
+    let mounted=true;setTranslationError('');setOverviewRu('');
+    russianAnnotation(film).then(text=>{if(mounted)setOverviewRu(text);}).catch(()=>{if(mounted)setTranslationError('Не удалось загрузить русский перевод.');});
+    return()=>{mounted=false;};
+  },[active,film.id,film.overview,film.overviewRu,film.overviewIsExcerpt,translationAttempt]);
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current; dialog.showModal();
@@ -29,8 +38,10 @@ function MovieDialog({ film, club, onClose }) {
         <p className="detail-subtitle">{[film.year, film.runtime ? `${film.runtime} мин` : null, ...(film.countries || [])].filter(Boolean).join(' · ')}</p>
         <div className="detail-genres">{genresOf(film).map(g => <span key={g}>{g}</span>)}</div>
         <dl><div><dt>Режиссёр</dt><dd>{film.directors?.join(', ') || 'Нет данных'}</dd></div>{film.rating && <div><dt>Оценка {film.ratingSource||'Letterboxd'}</dt><dd className="rating">{film.rating.toFixed(2)} <span>/ {film.ratingSource==='IMDb'?10:5}</span></dd></div>}{film.imdbRating&&film.ratingSource!=='IMDb'&&<div><dt>Оценка IMDb</dt><dd>{film.imdbRating} / 10</dd></div>}</dl>
-        <h3>О чём фильм</h3><p className="overview">{film.overviewRu || film.overview || 'Аннотация пока недоступна.'}</p>
-        {!film.overviewRu && film.overview && <p className="small muted">{film.overviewIsExcerpt ? 'Фрагмент аннотации Letterboxd на английском. Полный текст — по ссылке на фильм.' : 'Аннотация Letterboxd на английском.'}</p>}
+        <h3>О чём фильм</h3><p className="overview" lang={active||overviewRu?'ru':'en'} aria-live="polite">{overviewRu || (active?(translationError||'Переводим аннотацию на русский…'):(film.overview||'Аннотация пока недоступна.'))}</p>
+        {active&&translationError&&<button className="text-link" onClick={()=>setTranslationAttempt(n=>n+1)}>Повторить перевод</button>}
+        {active&&overviewRu&&!film.overviewRu&&<p className="small muted">Автоматический перевод аннотации.</p>}
+        {!active&&!overviewRu&&film.overview&&<p className="small muted">{film.overviewIsExcerpt?'Фрагмент аннотации Letterboxd на английском. Полный текст — по ссылке на фильм.':'Аннотация Letterboxd на английском.'}</p>}
         {film.awards?.length > 0 && <><h3>Награды</h3><ul className="awards">{film.awards.map((a,i) => <li key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.text}</a> : a.text}</li>)}</ul></>}
         <p className="small muted snapshot-note">Сведения и оценка — снимок каталога, не обновляются при открытии страницы.</p>
       </div></div></dialog>;
@@ -133,6 +144,6 @@ function ClubScreen() {
   return <><header className="site-header"><div className="header-inner"><a className="brand" href="#round" aria-label="Киноклуб — выбор фильма"><img src={asset('club-mark.png')} alt=""/><span>{club?.name || 'Киноклуб'}</span></a><nav aria-label="Основная навигация">{[['round','Выбор'],['catalog','Каталог 500'],['imdb','IMDb'],['history','История']].map(([key,label])=><a href={`#${key}`} key={key} aria-current={page===key ? 'page' : undefined}>{label}</a>)}</nav><time className="today" dateTime={new Date().toISOString()}>{formatDate(new Date().toISOString())}</time></div></header>
     <main id="main-content" className={`main-content page-${page}`}>{displayError ? <div className="empty-state" role="alert"><h1>Не удалось открыть киноклуб</h1><p>{displayError}</p><button className="primary-button" onClick={()=>setReload(n=>n+1)}>Попробовать ещё раз</button></div> : !data||!live.state ? <div className="empty-state" role="status"><FilmSlate size={44}/><p>Готовим кинозал…</p></div> : page==='round' ? <RoundView key={currentRound(club)?.id || 'empty'} catalog={catalog} club={club} onDetails={setFilm} onCatalog={()=>go('catalog')}/> : page==='imdb' ? <ImdbCatalog club={club} liveFilms={live.state?.films||[]} onDetails={setFilm}/> : page==='catalog' ? <Catalog key="letterboxd" catalog={catalog} club={club} onDetails={setFilm}/> : <History catalog={catalog} club={club} onDetails={setFilm} onRound={()=>go('round')}/>}</main>
     {data && <><aside className="progress-strip" aria-label="Прогресс клуба"><div className="progress-inner"><strong>Наш путь по Top 500</strong><progress value={watched} max="500" aria-label="Просмотрено фильмов"/><span>{watched} / 500</span><a className="text-link" href="#catalog">Перейти в каталог <ArrowRight size={19}/></a></div></aside><footer className="site-footer"><p>Кино, ради которого стоит собраться.</p><p><a href={catalog.source} target="_blank" rel="noreferrer">Список и сведения — Letterboxd</a><span> · </span><span>Данные фильмов — TMDB через Letterboxd</span></p></footer></>}
-    {film && <MovieDialog key={film.id} film={film} club={club} onClose={()=>setFilm(null)}/>}
+    {film && <MovieDialog key={film.id} film={{...film,...catalog.films.find(f=>f.id===film.id)}} club={club} onClose={()=>setFilm(null)}/>}
   </>;
 }
