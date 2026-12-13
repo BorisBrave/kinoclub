@@ -1,0 +1,29 @@
+name: Киноклуб — проверка базы
+on:
+  schedule:
+    # 07:37, 15:37, 23:37 Moscow. Avoid the busy start of the hour.
+    - cron: '37 4,12,20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: supabase-health
+  cancel-in-progress: false
+jobs:
+  check:
+    # Enable only after the project, migration, URL and key are configured.
+    if: vars.SUPABASE_HEALTHCHECK_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test health check behavior
+        run: node --test tests/supabase-health.test.mjs
+      - name: Check database connection
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/supabase-health.mjs
