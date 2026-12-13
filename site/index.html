@@ -8,7 +8,50 @@
     <title>Киноклуб — что смотрим дальше?</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <section style="font-family:Arial,sans-serif;max-width:640px;margin:12vh auto;padding:32px;color:#f5f6f7;background:#14181c;line-height:1.6;border-radius:16px">
+        <h1 style="font-size:32px;margin:0 0 16px">Киноклуб</h1>
+        <p id="startup-status" role="status">Загружаем интерфейс…</p>
+        <p id="startup-details" style="font-size:14px;color:#a5adb5;overflow-wrap:anywhere"></p>
+        <a id="startup-reload" href="?refresh=1" style="display:inline-block;color:#27cd86;padding:12px 0">Обновить страницу</a>
+        <noscript><p>Для раскрытия карточек и голосования нужен JavaScript. Проверьте, разрешён ли он для этого сайта в браузере.</p></noscript>
+      </section>
+    </div>
+    <script>
+      (function () {
+        var failed = false;
+        var link = document.getElementById('startup-reload');
+        var fresh = new URL(window.location.href);
+        fresh.searchParams.set('refresh', String(Date.now()));
+        link.href = fresh.href;
+        function failure(message, details) {
+          var status = document.getElementById('startup-status');
+          var detail = document.getElementById('startup-details');
+          if (!status || !detail) return;
+          failed = true;
+          status.textContent = message;
+          detail.textContent = details;
+        }
+        window.addEventListener('error', function (event) {
+          var target = event.target;
+          if (target && target.tagName === 'SCRIPT') {
+            failure('Браузер не смог загрузить файл интерфейса.', target.src || 'Файл JavaScript недоступен.');
+          } else if (event.message) {
+            failure('Не удалось запустить интерфейс.', event.message);
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          var message = event.reason && event.reason.message;
+          if (message) failure('Не удалось завершить загрузку.', message);
+        });
+        window.setTimeout(function () {
+          if (!failed) {
+            var entry = document.querySelector('script[type="module"][src]');
+            failure('Загрузка интерфейса не завершилась. Попробуйте обновить страницу.', 'Ожидается файл: ' + (entry ? entry.src : 'JavaScript') + '. Браузер: ' + navigator.userAgent);
+          }
+        }, 20000);
+      }());
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

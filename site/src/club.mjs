@@ -2,7 +2,7 @@ export const GENRES = { Action: 'Боевик', Adventure: 'Приключени
 export const titleOf = film => film.titleRu || film.title;
 export const genresOf = film => (film.genres || []).map(x => GENRES[x] || x);
 export const formatDate = value => value ? new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' }).format(new Date(value.length === 10 ? value + 'T12:00:00+03:00' : value)) : '';
-export const currentRound = club => club.rounds.at(-1);
+export const currentRound = club => club.rounds[club.rounds.length-1];
 export const selectedIds = club => new Set(club.rounds.map(r => r.winnerId).filter(Boolean));
 export const watchedIds = club => new Set(club.rounds.filter(r => r.watchedAt).map(r => r.winnerId).filter(Boolean));
 export function filmStatus(id, club) {

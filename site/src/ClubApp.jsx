@@ -97,7 +97,7 @@ function Catalog({ catalog, club, onDetails }) {
 function History({ catalog, club, onDetails, onRound }) {
   const {state}=useClub();
   const optionTitle=id=>id==='reroll'?'Reroll':titleOf(catalog.films.find(f=>f.id===id)||{title:id});
-  const rounds = club.rounds.toReversed();
+  const rounds = [...club.rounds].reverse();
   return <section className="history"><div className="section-heading"><p className="eyebrow">НАШ ОБЩИЙ КИНОДНЕВНИК</p><h1>История клуба</h1><p className="muted">Все подборки, выбранные фильмы и то, что осталось после титров.</p></div>
     {!rounds.length ? <div className="empty-state"><FilmSlate size={44}/><h2>Всё ещё впереди</h2><p>Здесь появится первая подборка клуба.</p></div> : rounds.map((round,index) => <article className="history-round" key={round.id}>
       <div className="history-heading"><h2>Подборка от {formatDate(round.createdAt)}</h2>{round.meetingDate && <span className="muted">Встреча {formatDate(round.meetingDate)}</span>}<span className="round-status">{round.outcome==='reroll'?'Reroll':round.discussedAt ? 'Обсудили' : round.watchedAt ? 'Посмотрели' : round.confirmedAt ? 'Фильм подтверждён' : round.winnerId ? 'Итог голосования' : 'Выбираем'}</span></div>

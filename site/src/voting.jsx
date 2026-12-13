@@ -7,7 +7,7 @@ function savedToken(){try{return localStorage.getItem('kinoclub:session')||'';}c
 export function ClubProvider({children}) {
   const [token,setToken]=useState(savedToken);
   const [state,setState]=useState(null), [error,setError]=useState(''), [busy,setBusy]=useState(false);
-  const running=useRef(false), latest=useRef(0);
+  const running=useRef(false), reading=useRef(false), latest=useRef(0);
   async function request(action,values={},session=token) {
     const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:`Bearer ${session}`}:{})},body:JSON.stringify({action,...values}),signal:AbortSignal.timeout(20000)});
     const data=await response.json();
@@ -16,7 +16,7 @@ export function ClubProvider({children}) {
   }
   useEffect(()=>{
     let active=true;
-    const refresh=async()=>{if(running.current)return;const seq=++latest.current;try{const data=await request('state');if(active&&seq===latest.current){setState(data);setError('');}}catch{if(active&&seq===latest.current)setError('Нет связи с базой. Голосование временно недоступно.');}};
+    const refresh=async()=>{if(running.current||reading.current)return;reading.current=true;const seq=++latest.current;try{const data=await request('state');if(active&&seq===latest.current){setState(data);setError('');}}catch{if(active&&seq===latest.current)setError('Нет связи с базой. Голосование временно недоступно.');}finally{reading.current=false;}};
     refresh();const timer=setInterval(()=>{if(!document.hidden)refresh();},10000);
     const onFocus=()=>refresh();window.addEventListener('focus',onFocus);
     return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',onFocus);};
