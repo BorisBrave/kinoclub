@@ -2,7 +2,7 @@ import { createGunzip } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { DEFAULT_IMDB_RULES, eligibleForImdb } from './imdb-rules.mjs';
+import { DEFAULT_IMDB_RULES, selectImdbPool, withCountryData } from './imdb-rules.mjs';
 
 await mkdir('.cache', { recursive:true });
 async function* rows(name) {
@@ -31,6 +31,7 @@ for await(const [imdbId,type,title,original,adult,year,end,runtime,genres] of ro
 }
 await writeFile('.cache/imdb-pool.json',JSON.stringify(films));
 const rules={...DEFAULT_IMDB_RULES,includeAnimation:!process.argv.includes('--exclude-animation')};
-const eligible=films.filter(f=>eligibleForImdb(f,rules));
+let countries={};try{countries=JSON.parse(await readFile('.cache/imdb-countries.json','utf8'));}catch{}
+const eligible=selectImdbPool(films.map(f=>withCountryData(f,countries[f.imdbId])),catalog.films,rules);
 await writeFile('.cache/imdb-eligible.json',JSON.stringify({rules,films:eligible}));
 console.log(`Rated movies: ${films.length}; eligible fiction features: ${eligible.length}.`);
