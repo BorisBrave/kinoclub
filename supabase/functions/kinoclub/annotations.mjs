@@ -38,7 +38,7 @@ export function createAnnotationEnricher(fetcher=fetch,now=Date.now){
     return extra;
   }
   return async film=>{
-    if(film.overviewRu)return;
+    if(film.overviewRu&&film.poster&&film.directors?.length)return;
     let entry=cache.get(film.id)?.expires>now()?cache.get(film.id).extra:null;
     if(!entry){
       if(!pending.has(film.id))pending.set(film.id,load(film).finally(()=>pending.delete(film.id)));

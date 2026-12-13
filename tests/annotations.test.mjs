@@ -64,3 +64,9 @@ test('does not fetch untrusted URLs or replace an existing Russian annotation',a
   const film={id:'already-translated',overviewRu:'Готовая русская аннотация.'};await enrich(film);
   assert.equal(calls,0);assert.equal(film.overviewRu,'Готовая русская аннотация.');
 });
+
+test('an existing Russian annotation does not prevent missing posters from loading',async()=>{
+  const enrich=createAnnotationEnricher(async()=>({ok:true,url:'https://letterboxd.com/film/example/',text:async()=>page}));
+  const film={id:'example',imdbId:'tt123',overviewRu:'Русская аннотация.'};await enrich(film);
+  assert.equal(film.overviewRu,'Русская аннотация.');assert.equal(film.poster,'https://example.com/poster.jpg');
+});
