@@ -63,3 +63,14 @@ No actionable P0/P1/P2 visual findings remain.
 - Production Vite build succeeds. Relative base paths support a GitHub Pages repository subpath.
 - P3 only: generated card motifs and font letter widths do not reproduce the raster mock pixel for pixel.
 - Restore normal browser viewport and leave the local preview open for the user.
+
+## 2026-12-13 — Supabase voting update
+
+The earlier deployment notes above describe the initial prototype. GitHub Pages and Supabase are now configured; README documents the live architecture.
+
+- 18 Node tests pass, including the adaptive IMDb vote thresholds, animation inclusion and documentary exclusion.
+- PostgreSQL integration assertions pass inside a rolled-back transaction: permissions, single ballot per member, closed/stale ballot rejection, ties, winner exclusion, reroll plurality, two Letterboxd plus one eligible IMDb film, confirmation and weight settlement.
+- All six generated PINs were verified against the actual Edge Function; Boris receives organizer permissions. Anonymous voting is rejected. Test reads do not disclose PIN hashes or session hashes.
+- Supabase security/performance/health checks completed with no warning-level issues.
+- Desktop browser check confirms reveal animation, the third film's poster/directors/synopsis/IMDb score and source links, login, four voting options, participant weights and organizer-only controls. No test votes were left in the club.
+- Vite production build succeeds. PINs are absent from tracked source and remain only in the encrypted ignored local backup.

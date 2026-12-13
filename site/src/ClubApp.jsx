@@ -3,6 +3,7 @@ import { ArrowUpRight, ArrowRight, ArrowCounterClockwise, X, MagnifyingGlass, Ch
 import { titleOf, genresOf, GENRES, formatDate, currentRound, watchedIds, filmStatus, filterFilms, validateData, daysBetweenSelections, selectionInterval } from './club.mjs';
 import './club.css';
 import '@fontsource-variable/manrope';
+import { ClubProvider, useClub, Voting } from './voting.jsx';
 
 const asset = name => `${import.meta.env.BASE_URL}assets/${name}`;
 const safeTelegram = value => /^https:\/\/t\.me\/[\w/]+(?:\?[^\s]*)?$/.test(value || '') ? value : null;
@@ -22,12 +23,12 @@ function MovieDialog({ film, club, onClose }) {
   const status = filmStatus(film.id, club);
   return <dialog ref={ref} className="movie-dialog" aria-labelledby="movie-title" onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
     <button className="icon-button modal-close" aria-label="Закрыть сведения о фильме" onClick={onClose}><X size={24}/></button>
-    <div className="movie-content"><div className="detail-poster"><Poster film={film}/><a className="text-link source-link" href={film.letterboxdUrl} target="_blank" rel="noreferrer">На Letterboxd <ArrowUpRight size={18}/></a></div>
-      <div className="detail-body"><p className="eyebrow">TOP 500 · № {film.rank}{status !== 'Впереди' ? ` · ${status}` : ''}</p>
+    <div className="movie-content"><div className="detail-poster"><Poster film={film}/>{film.letterboxdUrl&&<a className="text-link source-link" href={film.letterboxdUrl} target="_blank" rel="noreferrer">На Letterboxd <ArrowUpRight size={18}/></a>}{film.imdbId&&<a className="text-link source-link" href={`https://www.imdb.com/title/${film.imdbId}/`} target="_blank" rel="noreferrer">На IMDb <ArrowUpRight size={18}/></a>}</div>
+      <div className="detail-body"><p className="eyebrow">{film.rank?`TOP 500 · № ${film.rank}`:'СЛУЧАЙНЫЙ ФИЛЬМ IMDb'}{status !== 'Впереди' ? ` · ${status}` : ''}</p>
         <h2 id="movie-title">{titleOf(film)}</h2>{film.titleRu && <p className="muted original-title">{film.title}</p>}
         <p className="detail-subtitle">{[film.year, film.runtime ? `${film.runtime} мин` : null, ...(film.countries || [])].filter(Boolean).join(' · ')}</p>
         <div className="detail-genres">{genresOf(film).map(g => <span key={g}>{g}</span>)}</div>
-        <dl><div><dt>Режиссёр</dt><dd>{film.directors?.join(', ') || 'Нет данных'}</dd></div>{film.rating && <div><dt>Оценка Letterboxd</dt><dd className="rating">{film.rating.toFixed(2)} <span>/ 5</span></dd></div>}</dl>
+        <dl><div><dt>Режиссёр</dt><dd>{film.directors?.join(', ') || 'Нет данных'}</dd></div>{film.rating && <div><dt>Оценка {film.ratingSource||'Letterboxd'}</dt><dd className="rating">{film.rating.toFixed(2)} <span>/ {film.ratingSource==='IMDb'?10:5}</span></dd></div>}{film.imdbRating&&film.ratingSource!=='IMDb'&&<div><dt>Оценка IMDb</dt><dd>{film.imdbRating} / 10</dd></div>}</dl>
         <h3>О чём фильм</h3><p className="overview">{film.overviewRu || film.overview || 'Аннотация пока недоступна.'}</p>
         {!film.overviewRu && film.overview && <p className="small muted">{film.overviewIsExcerpt ? 'Фрагмент аннотации Letterboxd на английском. Полный текст — по ссылке на фильм.' : 'Аннотация Letterboxd на английском.'}</p>}
         {film.awards?.length > 0 && <><h3>Награды</h3><ul className="awards">{film.awards.map((a,i) => <li key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.text}</a> : a.text}</li>)}</ul></>}
@@ -65,16 +66,15 @@ function RoundView({ catalog, club, onDetails, onCatalog }) {
     {round.meetingDate && <p className="meeting-date"><CalendarBlank size={18}/> Встреча — {formatDate(round.meetingDate)}</p>}
     <section className="reveal-grid" aria-label="Три фильма текущего раунда">{films.map((film,i) => <RevealCard key={film.id} film={film} index={i} open={revealed.includes(i)} onReveal={() => reveal(i)} onDetails={() => onDetails(film)} winner={round.winnerId === film.id}/>)}</section>
     <section className="reveal-actions" aria-live="polite">{!allOpen ? <><button className="primary-button" onClick={revealAll}>Открыть все карточки</button><p className="muted">У всех участников одна и та же тройка.</p></> : <>
-      {round.winnerId ? <p className="chosen-summary"><Check weight="bold" size={22}/> {round.discussedAt ? 'Обсудили' : round.watchedAt ? 'Посмотрели' : 'Смотрим'}: {titleOf(films.find(f => f.id === round.winnerId))}</p> : poll ? <a className="primary-button" href={poll} target="_blank" rel="noreferrer">Голосовать в Telegram <ArrowUpRight size={22}/></a> : <button className="primary-button" onClick={copy}><Copy size={21}/>{copied ? 'Подборка скопирована' : 'Скопировать для голосования'}</button>}
+      {round.winnerId ? <p className="chosen-summary"><Check weight="bold" size={22}/> {round.watchedAt ? 'Посмотрели' : round.confirmedAt ? 'Смотрим' : 'Итог голосования'}: {titleOf(films.find(f => f.id === round.winnerId))}</p> : <p className="muted">Два фильма из Letterboxd Top 500 · один из IMDb ≥ 7,5</p>}
       <div className="after-reveal"><button className="subtle-button" onClick={replay}><ArrowCounterClockwise size={17}/>Повторить раскрытие</button>{poll && <button className="subtle-button" onClick={copy}><Copy size={17}/>{copied ? 'Скопировано' : 'Скопировать тройку'}</button>}</div>
-      {!poll && !round.winnerId && <p className="muted small">Отправьте тройку в вашу группу и создайте опрос с одним ответом.</p>}
       {copyError && <label className="copy-fallback">Не удалось скопировать автоматически. Выделите текст:<textarea readOnly value={ballot} onFocus={e=>e.target.select()}/></label>}
-    </>}</section></>;
+    </>}</section>{allOpen&&<Voting round={round} films={films}/>}</>;
 }
 function Catalog({ catalog, club, onDetails }) {
   const initialFilters = { search:'',genre:'',decade:'',country:'',duration:'',hideWatched:false,sort:'rank' };
   const [filters, setFilters] = useState(initialFilters); const [view, setView] = useState('grid'); const [limit, setLimit] = useState(60);
-  const films = filterFilms(catalog.films, filters, club);
+  const films = filterFilms(catalog.films.filter(f=>f.rank), filters, club);
   const genres = [...new Set(catalog.films.flatMap(f => f.genres))].sort((a,b) => (GENRES[a] || a).localeCompare(GENRES[b] || b, 'ru'));
   const decades = [...new Set(catalog.films.map(f=>Math.floor(f.year/10)*10))].sort((a,b)=>b-a);
   const countries = [...new Set(catalog.films.flatMap(f=>f.countries || []))].sort((a,b)=>a.localeCompare(b));
@@ -95,16 +95,21 @@ function Catalog({ catalog, club, onDetails }) {
     })}</div>{limit < films.length && <div className="load-more"><button className="outline-button" onClick={() => setLimit(n => n+60)}>Показать ещё {Math.min(60,films.length-limit)}</button></div>}</> : <div className="empty-state compact"><MagnifyingGlass size={36}/><h2>Ничего не нашлось</h2><p>Попробуйте другое название или снимите фильтры.</p><button className="text-link" onClick={() => {setFilters(initialFilters);setLimit(60);}}>Очистить поиск и фильтры</button></div>}</section>;
 }
 function History({ catalog, club, onDetails, onRound }) {
+  const {state}=useClub();
+  const optionTitle=id=>id==='reroll'?'Reroll':titleOf(catalog.films.find(f=>f.id===id)||{title:id});
   const rounds = club.rounds.toReversed();
   return <section className="history"><div className="section-heading"><p className="eyebrow">НАШ ОБЩИЙ КИНОДНЕВНИК</p><h1>История клуба</h1><p className="muted">Все подборки, выбранные фильмы и то, что осталось после титров.</p></div>
     {!rounds.length ? <div className="empty-state"><FilmSlate size={44}/><h2>Всё ещё впереди</h2><p>Здесь появится первая подборка клуба.</p></div> : rounds.map((round,index) => <article className="history-round" key={round.id}>
-      <div className="history-heading"><h2>Подборка от {formatDate(round.createdAt)}</h2>{round.meetingDate && <span className="muted">Встреча {formatDate(round.meetingDate)}</span>}<span className="round-status">{round.discussedAt ? 'Обсудили' : round.watchedAt ? 'Посмотрели' : round.winnerId ? 'Фильм выбран' : 'Выбираем'}</span></div>
+      <div className="history-heading"><h2>Подборка от {formatDate(round.createdAt)}</h2>{round.meetingDate && <span className="muted">Встреча {formatDate(round.meetingDate)}</span>}<span className="round-status">{round.outcome==='reroll'?'Reroll':round.discussedAt ? 'Обсудили' : round.watchedAt ? 'Посмотрели' : round.confirmedAt ? 'Фильм подтверждён' : round.winnerId ? 'Итог голосования' : 'Выбираем'}</span></div>
       {rounds[index+1] && <p className="selection-interval muted">{selectionInterval(daysBetweenSelections(rounds[index+1],round))}</p>}
-      {!round.winnerId && readReveal(round.id).length !== 3 ? <div className="history-unrevealed"><p>Три кандидата уже ждут на главной.</p><button className="text-link" onClick={onRound}>Открыть текущую подборку <ArrowRight size={18}/></button></div> : <div className="history-candidates">{round.candidateIds.map(id => { const f=catalog.films.find(f=>f.id===id); return <button className={`history-film ${round.winnerId===id ? 'is-winner' : ''}`} key={id} onClick={() => onDetails(f)}><div className="history-poster"><Poster film={f} loading="lazy"/></div><div><p className="eyebrow">{round.winnerId===id ? 'ВЫБОР КЛУБА' : round.winnerId ? 'БЫЛ В ПОДБОРКЕ' : 'КАНДИДАТ'}</p><h3>{titleOf(f)}</h3><p className="muted">{f.year} · {f.runtime} мин</p>{round.winnerId===id && <span className="film-status done"><Check size={16}/> {round.discussedAt ? 'Обсуждён' : round.watchedAt ? 'Просмотрен' : 'Смотрим'}</span>}</div></button>; })}</div>}
+      {!round.closedAt && !round.winnerId && readReveal(round.id).length !== 3 ? <div className="history-unrevealed"><p>Три кандидата уже ждут на главной.</p><button className="text-link" onClick={onRound}>Открыть текущую подборку <ArrowRight size={18}/></button></div> : <div className="history-candidates">{round.candidateIds.map(id => { const f=catalog.films.find(f=>f.id===id); return <button className={`history-film ${round.winnerId===id ? 'is-winner' : ''}`} key={id} onClick={() => onDetails(f)}><div className="history-poster"><Poster film={f} loading="lazy"/></div><div><p className="eyebrow">{round.winnerId===id ? 'ВЫБОР КЛУБА' : round.closedAt ? 'БЫЛ В ПОДБОРКЕ' : 'КАНДИДАТ'}</p><h3>{titleOf(f)}</h3><p className="muted">{f.year}{f.runtime?` · ${f.runtime} мин`:''}</p>{round.winnerId===id && <span className="film-status done"><Check size={16}/> {round.discussedAt ? 'Обсуждён' : round.watchedAt ? 'Просмотрен' : 'Смотрим'}</span>}</div></button>; })}</div>}
+      {round.closedAt&&<details className="history-ballot"><summary>Голоса и результат</summary>{round.tiedOptions?.length>1&&<p>Ничья между {round.tiedOptions.map(optionTitle).join(' / ')}. Победитель выбран случайно.</p>}{Object.entries(round.votes||{}).map(([id,choice])=><p key={id}>{state?.members.find(m=>m.id===id)?.name||id} · {Number(round.weights?.[id]||1).toLocaleString('ru')}: {optionTitle(choice)}</p>)}{Object.entries(round.totals||{}).map(([id,total])=><p key={id}><strong>{optionTitle(id)}: {Number(total).toLocaleString('ru')}</strong></p>)}</details>}
       {round.winnerId && <div className="history-outcome">{round.selectedAt && <p>Выбрали {formatDate(round.selectedAt)}</p>}{round.watchedAt && <p>Посмотрели {formatDate(round.watchedAt)}</p>}{round.discussedAt && <p>Обсудили {formatDate(round.discussedAt)}{round.rating !== null ? ` · Оценка клуба ${round.rating} / 10` : ''}</p>}{round.notes && <p className="club-notes">{round.notes}</p>}{!round.watchedAt && <p className="muted">Фильм выбран и исключён из следующих подборок. Просмотр ещё впереди.</p>}</div>}
     </article>)}</section>;
 }
-export function App() {
+export function App() { return <ClubProvider><ClubScreen/></ClubProvider>; }
+function ClubScreen() {
+  const live=useClub();
   const [data,setData] = useState(null); const [error,setError] = useState('');
   const route = () => ['catalog','history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'round';
   const [page,setPage] = useState(route); const [film,setFilm] = useState(null); const [reload,setReload] = useState(0);
@@ -113,9 +118,12 @@ export function App() {
     Promise.all(['catalog','club','overrides'].map(name => fetch(`${import.meta.env.BASE_URL}data/${name}.json`, {signal:controller.signal,cache:'no-cache'}).then(r => {if(!r.ok) throw new Error('Не удалось загрузить каталог.'); return r.json();})))
       .then(([catalog,club,overrides]) => { catalog.films=catalog.films.map(f=>({...f,...overrides[f.id],id:f.id,rank:f.rank}));validateData(catalog,club);setData({catalog,club}); })
       .catch(e=>{if(e.name!=='AbortError')setError(e.message);});return ()=>controller.abort(); },[reload]);
-  const go = target => { location.hash=target; }; const club=data?.club; const catalog=data?.catalog; const watched=club ? watchedIds(club).size : 0;
+  const go = target => { location.hash=target; }; const club=live.state?.club??data?.club;
+  const catalog=data?{...data.catalog,films:[...data.catalog.films.map(f=>({...f,...live.state?.films?.find(extra=>extra.id===f.id)})),...(live.state?.films||[]).filter(f=>!data.catalog.films.some(base=>base.id===f.id))]}:null;
+  const watched=club&&catalog?catalog.films.filter(f=>f.rank&&watchedIds(club).has(f.id)).length:0;
+  const displayError=error||(!live.state?live.error:'');
   return <><header className="site-header"><div className="header-inner"><a className="brand" href="#round" aria-label="Киноклуб — выбор фильма"><img src={asset('club-mark.png')} alt=""/><span>{club?.name || 'Киноклуб'}</span></a><nav aria-label="Основная навигация">{[['round','Выбор'],['catalog','Каталог 500'],['history','История']].map(([key,label])=><a href={`#${key}`} key={key} aria-current={page===key ? 'page' : undefined}>{label}</a>)}</nav><time className="today" dateTime={new Date().toISOString()}>{formatDate(new Date().toISOString())}</time></div></header>
-    <main id="main-content" className={`main-content page-${page}`}>{error ? <div className="empty-state" role="alert"><h1>Не удалось открыть киноклуб</h1><p>{error}</p><button className="primary-button" onClick={()=>setReload(n=>n+1)}>Попробовать ещё раз</button></div> : !data ? <div className="empty-state" role="status"><FilmSlate size={44}/><p>Готовим кинозал…</p></div> : page==='round' ? <RoundView key={currentRound(club)?.id || 'empty'} catalog={catalog} club={club} onDetails={setFilm} onCatalog={()=>go('catalog')}/> : page==='catalog' ? <Catalog catalog={catalog} club={club} onDetails={setFilm}/> : <History catalog={catalog} club={club} onDetails={setFilm} onRound={()=>go('round')}/>}</main>
+    <main id="main-content" className={`main-content page-${page}`}>{displayError ? <div className="empty-state" role="alert"><h1>Не удалось открыть киноклуб</h1><p>{displayError}</p><button className="primary-button" onClick={()=>setReload(n=>n+1)}>Попробовать ещё раз</button></div> : !data||!live.state ? <div className="empty-state" role="status"><FilmSlate size={44}/><p>Готовим кинозал…</p></div> : page==='round' ? <RoundView key={currentRound(club)?.id || 'empty'} catalog={catalog} club={club} onDetails={setFilm} onCatalog={()=>go('catalog')}/> : page==='catalog' ? <Catalog catalog={catalog} club={club} onDetails={setFilm}/> : <History catalog={catalog} club={club} onDetails={setFilm} onRound={()=>go('round')}/>}</main>
     {data && <><aside className="progress-strip" aria-label="Прогресс клуба"><div className="progress-inner"><strong>Наш путь по Top 500</strong><progress value={watched} max="500" aria-label="Просмотрено фильмов"/><span>{watched} / 500</span><a className="text-link" href="#catalog">Перейти в каталог <ArrowRight size={19}/></a></div></aside><footer className="site-footer"><p>Кино, ради которого стоит собраться.</p><p><a href={catalog.source} target="_blank" rel="noreferrer">Список и сведения — Letterboxd</a><span> · </span><span>Данные фильмов — TMDB через Letterboxd</span></p></footer></>}
     {film && <MovieDialog key={film.id} film={film} club={club} onClose={()=>setFilm(null)}/>}
   </>;
