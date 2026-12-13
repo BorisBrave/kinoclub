@@ -35,6 +35,11 @@ begin
   answer:=public.kinoclub_gateway(jsonb_build_object('action','vote','roundId','qa-round','choice',film_a,'tokenHash','qa-boris'));
   answer:=public.kinoclub_gateway(jsonb_build_object('action','vote','roundId','qa-round','choice',film_b,'tokenHash','qa-boris'));
   if (answer->>'voteCount')::int<>1 or answer->>'myVote'<>film_b then raise exception 'Vote changes counted twice'; end if;
+  again:=public.kinoclub_gateway('{"action":"state"}');
+  if (select count(*) from jsonb_array_elements(again->'members') u where (u->>'hasVoted')::boolean)<>1 then raise exception 'Participation status incorrect'; end if;
+  if again->'club'->'rounds'->0->'votes'<>'{}'::jsonb or again->>'myVote' is not null then raise exception 'Unfinished choices leaked'; end if;
+  if not exists(select 1 from jsonb_array_elements(again->'members') u where u->>'id'='boris' and u->>'hasVoted'='true') then raise exception 'Voter missing'; end if;
+
   update kinoclub_private.room set data=fixture where id;
   for i in 1..6 loop
     answer:=public.kinoclub_gateway(jsonb_build_object('action','vote','roundId','qa-round','choice',case when i<=3 then film_a else film_b end,'tokenHash','qa-'||member_ids[i]));
@@ -72,6 +77,8 @@ begin
   if (select count(distinct value) from jsonb_array_elements_text(r->'candidateIds'))<>3 then raise exception 'Duplicate candidates'; end if;
   if (select count(*) from kinoclub_private.films where source='letterboxd' and id in (r->'candidateIds'->>0,r->'candidateIds'->>1))<>2 then raise exception 'Not two Letterboxd films'; end if;
   if (select (data->>'imdbRating')::numeric from kinoclub_private.films where id=r->'candidateIds'->>2)<7.5 then raise exception 'IMDb rating too low'; end if;
+  if exists(select 1 from kinoclub_private.films f join kinoclub_private.films lb on lb.source='letterboxd' and (lb.id=f.id or lb.data->>'imdbId'=f.data->>'imdbId') where f.id=r->'candidateIds'->>2) then raise exception 'IMDb film overlaps Letterboxd Top 500'; end if;
+
 
   -- Equal film/reroll leaders both participate in a recorded coin toss.
   update kinoclub_private.room set data=original||jsonb_build_object('rounds',jsonb_build_array(fixture->'rounds'->0||jsonb_build_object('weights',weights))) where id;

@@ -92,3 +92,19 @@ test('selection intervals use Moscow calendar days, including midnight boundarie
   assert.equal(selectionInterval(3),'Через 3 дня после предыдущей подборки');
   assert.equal(selectionInterval(0),'В тот же день');
 });
+
+test('IMDb catalog is disjoint from Letterboxd and keeps agreed feature-film thresholds',async()=>{
+  const imdb=JSON.parse(await readFile(new URL('../public/data/imdb.json', import.meta.url),'utf8'));
+  const knownIds=new Set(catalog.films.map(f=>f.id));
+  const knownImdb=new Set(catalog.films.map(f=>f.imdbId).filter(Boolean));
+  const year=Number(imdb.snapshotDate.slice(0,4));
+  assert.ok(imdb.films.length>1000);
+  assert.equal(new Set(imdb.films.map(f=>f.imdbId)).size,imdb.films.length);
+  for(const f of imdb.films){
+    assert.ok(!knownIds.has(f.id)&&!knownImdb.has(f.imdbId));
+    assert.ok(f.imdbRating>=7.5&&f.runtime>=70&&!f.genres.includes('Documentary'));
+    assert.ok(f.imdbVotes>=(f.year>=year-1?1000:10000));
+  }
+  const sorted=filterFilms(imdb.films,{search:'Moonrise',sort:'votes'},fresh());
+  assert.ok(sorted.some(f=>f.imdbId==='tt1748122'));
+});

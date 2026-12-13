@@ -123,7 +123,9 @@ begin
       and (a='new-round' or not (r->'candidateIds' ? f.id)) order by random() limit 2
     ) q;
     if jsonb_array_length(ids) is distinct from 2 then raise exception 'Недостаточно фильмов Letterboxd.'; end if;
-    select f.id into choice from kinoclub_private.films f where eligible_imdb
+    select f.id into choice from kinoclub_private.films f where eligible_imdb and f.source='imdb'
+      and not exists(select 1 from kinoclub_private.films lb where lb.source='letterboxd'
+        and (lb.id=f.id or lb.data->>'imdbId'=f.data->>'imdbId'))
       and not(ids ? f.id) and (a='new-round' or not(r->'candidateIds' ? f.id))
       and not exists(select 1 from jsonb_array_elements(s->'rounds') prev where prev->>'winnerId'=f.id)
       order by random() limit 1;
@@ -137,7 +139,8 @@ begin
   end if;
   if a<>'state' then update kinoclub_private.room set data=s where id; end if;
   -- Public state includes names/weights and finalized results, never PIN hashes or session hashes.
-  select jsonb_agg(jsonb_build_object('id',id,'name',name,'weight',weight) order by name) into result from kinoclub_private.members;
+  select jsonb_agg(jsonb_build_object('id',id,'name',name,'weight',weight,
+    'hasVoted',coalesce(r->'votes','{}'::jsonb) ? id) order by name) into result from kinoclub_private.members;
   select coalesce(jsonb_agg(jsonb_build_object('id',t->>'id','createdAt',t->'createdAt','candidateIds',t->'candidateIds',
     'candidateSources',t->'candidateSources','winnerId',t->'winnerId','closedAt',t->'closedAt','confirmedAt',t->'confirmedAt','selectedAt',t->'selectedAt',
     'watchedAt',t->'watchedAt','discussedAt',t->'discussedAt','meetingDate',t->'meetingDate','rating',t->'rating','notes',t->'notes',

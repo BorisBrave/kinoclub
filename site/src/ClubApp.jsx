@@ -35,17 +35,17 @@ function MovieDialog({ film, club, onClose }) {
         <p className="small muted snapshot-note">Сведения и оценка — снимок каталога, не обновляются при открытии страницы.</p>
       </div></div></dialog>;
 }
-function RevealCard({ film, index, open, onReveal, onDetails, winner }) {
+function RevealCard({ film, index, source, open, onReveal, onDetails, winner }) {
   const colors = ['green','orange','blue'];
   const backRef = useRef(null); const frontRef = useRef(null);
   useEffect(() => { if (open && document.activeElement === backRef.current) frontRef.current?.focus({preventScroll:true}); }, [open]);
-  return <article className={`reveal-card color-${colors[index]} ${open ? 'is-open' : ''}`}><div className="flip-inner">
+  return <div className="candidate-slot"><p className={`candidate-source source-${source}`}>{source==='imdb'?<>IMDb <strong>★ {Number(film.imdbRating??film.rating).toLocaleString('ru')} / 10</strong></>:<>Letterboxd <strong>№ {film.rank} из 500</strong></>}</p><article className={`reveal-card color-${colors[index]} ${open ? 'is-open' : ''}`}><div className="flip-inner">
     <button ref={backRef} className="card-back" onClick={onReveal} aria-label={`Открыть карточку ${index+1}`} tabIndex={open ? -1 : 0} aria-hidden={open}>
       <img src={asset(`card-${colors[index]}-v2.webp`)} alt=""/><span className="card-number">0{index+1}</span><span className="card-hint">Нажмите, чтобы открыть <ArrowUpRight size={18}/></span>
     </button><div className="card-front" inert={!open ? true : undefined} aria-hidden={!open}>
       <button ref={frontRef} className="poster-button" onClick={onDetails} aria-label={`О фильме «${titleOf(film)}»`}><Poster film={film}/>{winner && <span className="winner-badge"><Check weight="bold"/> Смотрим</span>}</button>
       <div className="film-caption"><h2>{titleOf(film)}</h2><p>{[film.year, film.directors?.join(', '), film.runtime ? `${film.runtime} мин` : null].filter(Boolean).join(' · ')}</p><p>{genresOf(film).slice(0,3).join(' · ')}</p><button className="text-link" onClick={onDetails}>О фильме <ArrowUpRight size={18}/></button></div>
-    </div></div></article>;
+    </div></div></article></div>;
 }
 function RoundView({ catalog, club, onDetails, onCatalog }) {
   const round = currentRound(club);
@@ -64,35 +64,43 @@ function RoundView({ catalog, club, onDetails, onCatalog }) {
   async function copy() { try { await navigator.clipboard.writeText(ballot); setCopied(true); setCopyError(false); timers.current.push(setTimeout(() => setCopied(false), 2500)); } catch { setCopyError(true); } }
   return <><section className="round-heading"><div><p className="eyebrow">Подборка от {formatDate(round.createdAt)}</p><h1>Что смотрим дальше?</h1></div><p className="intro">Откройте три карточки.<br/>{' '}Выберите один фильм вместе.</p></section>
     {round.meetingDate && <p className="meeting-date"><CalendarBlank size={18}/> Встреча — {formatDate(round.meetingDate)}</p>}
-    <section className="reveal-grid" aria-label="Три фильма текущего раунда">{films.map((film,i) => <RevealCard key={film.id} film={film} index={i} open={revealed.includes(i)} onReveal={() => reveal(i)} onDetails={() => onDetails(film)} winner={round.winnerId === film.id}/>)}</section>
+    <section className="reveal-grid" aria-label="Три фильма текущего раунда">{films.map((film,i) => <RevealCard key={film.id} film={film} index={i} source={round.candidateSources?.[i]||(i<2?'letterboxd':'imdb')} open={revealed.includes(i)} onReveal={() => reveal(i)} onDetails={() => onDetails(film)} winner={round.winnerId === film.id}/>)}</section>
     <section className="reveal-actions" aria-live="polite">{!allOpen ? <><button className="primary-button" onClick={revealAll}>Открыть все карточки</button><p className="muted">У всех участников одна и та же тройка.</p></> : <>
       {round.winnerId ? <p className="chosen-summary"><Check weight="bold" size={22}/> {round.watchedAt ? 'Посмотрели' : round.confirmedAt ? 'Смотрим' : 'Итог голосования'}: {titleOf(films.find(f => f.id === round.winnerId))}</p> : <p className="muted">Два фильма из Letterboxd Top 500 · один из IMDb ≥ 7,5</p>}
       <div className="after-reveal"><button className="subtle-button" onClick={replay}><ArrowCounterClockwise size={17}/>Повторить раскрытие</button>{poll && <button className="subtle-button" onClick={copy}><Copy size={17}/>{copied ? 'Скопировано' : 'Скопировать тройку'}</button>}</div>
       {copyError && <label className="copy-fallback">Не удалось скопировать автоматически. Выделите текст:<textarea readOnly value={ballot} onFocus={e=>e.target.select()}/></label>}
     </>}</section>{allOpen&&<Voting round={round} films={films}/>}</>;
 }
-function Catalog({ catalog, club, onDetails }) {
-  const initialFilters = { search:'',genre:'',decade:'',country:'',duration:'',hideWatched:false,sort:'rank' };
-  const [filters, setFilters] = useState(initialFilters); const [view, setView] = useState('grid'); const [limit, setLimit] = useState(60);
-  const films = filterFilms(catalog.films.filter(f=>f.rank), filters, club);
+function Catalog({ catalog, club, onDetails, imdb=false }) {
+  const initialFilters = { search:'',genre:'',decade:'',country:'',duration:'',hideWatched:false,sort:imdb?'rating':'rank' };
+  const [filters, setFilters] = useState(initialFilters); const [view, setView] = useState(imdb?'list':'grid'); const [limit, setLimit] = useState(60);
+  const films = filterFilms(catalog.films.filter(f=>imdb?!f.rank:f.rank), filters, club);
   const genres = [...new Set(catalog.films.flatMap(f => f.genres))].sort((a,b) => (GENRES[a] || a).localeCompare(GENRES[b] || b, 'ru'));
   const decades = [...new Set(catalog.films.map(f=>Math.floor(f.year/10)*10))].sort((a,b)=>b-a);
   const countries = [...new Set(catalog.films.flatMap(f=>f.countries || []))].sort((a,b)=>a.localeCompare(b));
-  const activeFilters = Boolean(filters.search || filters.genre || filters.decade || filters.country || filters.duration || filters.hideWatched || filters.sort !== 'rank');
+  const activeFilters = Boolean(filters.search || filters.genre || filters.decade || filters.country || filters.duration || filters.hideWatched || filters.sort !== initialFilters.sort);
   const update = (key,value) => { setFilters(f => ({...f,[key]:value})); setLimit(60); };
-  return <section className="catalog"><div className="section-heading"><p className="eyebrow">ВАША КИНОБИБЛИОТЕКА</p><h1>Пятьсот поводов собраться</h1><p className="muted">Letterboxd Top 500 · версия от {formatDate(catalog.snapshotDate)}</p></div>
+  return <section className="catalog"><div className="section-heading"><p className="eyebrow">ВАША КИНОБИБЛИОТЕКА</p><h1>{imdb?'Открытия с IMDb':'Пятьсот поводов собраться'}</h1><p className="muted">{imdb?`IMDb ≥ 7,5 · ${catalog.films.length.toLocaleString('ru')} фильмов вне Letterboxd Top 500`:'Letterboxd Top 500'} · версия от {formatDate(catalog.snapshotDate)}</p>{imdb&&<p className="muted imdb-pool-note">Игровые фильмы и анимация от 70 минут, без документального кино. От 10 000 оценок; для новинок текущего и предыдущего года — от 1 000.</p>}</div>
     <div className="catalog-tools"><label className="search-box"><MagnifyingGlass size={21}/><input aria-label="Поиск по названию или режиссёру" placeholder="Фильм или режиссёр" value={filters.search} onChange={e => update('search',e.target.value)}/></label>
       <select aria-label="Жанр" value={filters.genre} onChange={e => update('genre',e.target.value)}><option value="">Все жанры</option>{genres.map(g => <option key={g} value={g}>{GENRES[g] || g}</option>)}</select>
       <select aria-label="Годы выхода" value={filters.decade} onChange={e=>update('decade',e.target.value)}><option value="">Все годы</option>{decades.map(d=><option key={d} value={d}>{d}–{d+9}</option>)}</select>
-      <select aria-label="Страна" value={filters.country} onChange={e=>update('country',e.target.value)}><option value="">Все страны</option>{countries.map(c=><option key={c}>{c}</option>)}</select>
+      {countries.length>0&&<select aria-label="Страна" value={filters.country} onChange={e=>update('country',e.target.value)}><option value="">Все страны</option>{countries.map(c=><option key={c}>{c}</option>)}</select>}
       <select aria-label="Длительность" value={filters.duration} onChange={e=>update('duration',e.target.value)}><option value="">Любая длительность</option><option value="short">До 90 минут</option><option value="medium">91–120 минут</option><option value="long">121–180 минут</option><option value="epic">Больше 3 часов</option></select>
-      <select aria-label="Сортировка" value={filters.sort} onChange={e => update('sort',e.target.value)}><option value="rank">По месту в топе</option><option value="title">По названию</option><option value="year">Сначала новые</option><option value="oldest">Сначала старые</option><option value="runtime">Сначала короткие</option><option value="longest">Сначала длинные</option><option value="rating">По оценке Letterboxd</option></select>
+      <select aria-label="Сортировка" value={filters.sort} onChange={e => update('sort',e.target.value)}>{!imdb&&<option value="rank">По месту в топе</option>}<option value="title">По названию</option><option value="year">Сначала новые</option><option value="oldest">Сначала старые</option><option value="runtime">Сначала короткие</option><option value="longest">Сначала длинные</option><option value="rating">{imdb?'По оценке IMDb':'По оценке Letterboxd'}</option>{imdb&&<option value="votes">По числу оценок</option>}</select>
       <div className="view-toggle"><button className="icon-button" aria-label="Сетка постеров" aria-pressed={view==='grid'} onClick={() => setView('grid')}><SquaresFour size={22}/></button><button className="icon-button" aria-label="Список фильмов" aria-pressed={view==='list'} onClick={() => setView('list')}><List size={23}/></button></div></div>
     <div className="catalog-options"><p className="result-count muted" aria-live="polite">Найдено: {films.length}</p><label className="watched-toggle"><input type="checkbox" checked={filters.hideWatched} onChange={e=>update('hideWatched',e.target.checked)}/>Скрыть просмотренные</label>{activeFilters && <button className="subtle-button reset-filters" onClick={()=>{setFilters(initialFilters);setLimit(60);}}>Сбросить фильтры</button>}</div>{films.length ? <><div className={view === 'grid' ? 'catalog-grid' : 'catalog-list'}>{films.slice(0,limit).map(film => {
       const status = filmStatus(film.id,club); const done = ['Просмотрен','Обсуждён'].includes(status);
       const badge = done ? 'Просмотрен' : status === 'Выбран' ? 'Выбор клуба' : status === 'Кандидат' ? (currentRound(club)?.candidateIds.includes(film.id) ? 'В текущей подборке' : 'Был в подборке') : '';
-      return <button className={`catalog-film ${done ? 'is-watched' : ''}`} key={film.id} onClick={() => onDetails(film)}><div className="catalog-poster"><Poster film={film} loading="lazy"/><span className="rank-badge">{film.rank}</span>{done && <span className="watched-badge" aria-label={status}><Check weight="bold" size={20}/></span>}</div><div className="catalog-caption"><h2>{titleOf(film)}</h2><p>{film.year}{film.runtime ? ` · ${film.runtime} мин` : ''}</p>{view==='list' && <p>{film.directors.join(', ')} · {genresOf(film).join(', ')}</p>}{badge && <span className={`film-status ${done ? 'done' : ''}`}>{badge}</span>}</div></button>;
+      return <button className={`catalog-film ${done ? 'is-watched' : ''}`} key={film.id} onClick={() => onDetails(film)}><div className="catalog-poster"><Poster film={film} loading="lazy"/><span className={`rank-badge ${imdb?'imdb-rating-badge':''}`}>{imdb?`★ ${Number(film.imdbRating).toLocaleString('ru')} / 10`:film.rank}</span>{done && <span className="watched-badge" aria-label={status}><Check weight="bold" size={20}/></span>}</div><div className="catalog-caption"><h2>{titleOf(film)}</h2><p>{film.year}{film.runtime ? ` · ${film.runtime} мин` : ''}</p>{view==='list' && <p>{[film.directors?.join(', '),genresOf(film).join(', ')].filter(Boolean).join(' · ')}</p>}{imdb&&<p className="imdb-votes">★ {Number(film.imdbRating).toLocaleString('ru')} / 10 · {Number(film.imdbVotes).toLocaleString('ru')} оценок</p>}{badge && <span className={`film-status ${done ? 'done' : ''}`}>{badge}</span>}</div></button>;
     })}</div>{limit < films.length && <div className="load-more"><button className="outline-button" onClick={() => setLimit(n => n+60)}>Показать ещё {Math.min(60,films.length-limit)}</button></div>}</> : <div className="empty-state compact"><MagnifyingGlass size={36}/><h2>Ничего не нашлось</h2><p>Попробуйте другое название или снимите фильтры.</p><button className="text-link" onClick={() => {setFilters(initialFilters);setLimit(60);}}>Очистить поиск и фильтры</button></div>}</section>;
+}
+function ImdbCatalog({club,liveFilms,onDetails}) {
+  const [data,setData]=useState(null),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+  useEffect(()=>{const controller=new AbortController();setError('');fetch(`${import.meta.env.BASE_URL}data/imdb.json`,{signal:controller.signal,cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Не удалось загрузить каталог IMDb.');return r.json();}).then(setData).catch(e=>{if(e.name!=='AbortError')setError(e.message);});return()=>controller.abort();},[retry]);
+  if(error)return <section className="empty-state" role="alert"><h1>{error}</h1><button className="outline-button" onClick={()=>setRetry(n=>n+1)}>Попробовать ещё раз</button></section>;
+  if(!data)return <section className="empty-state" role="status">Загружаем фильмы IMDb…</section>;
+  const catalog={...data,films:data.films.map(f=>({...f,...liveFilms.find(extra=>extra.id===f.id)}))};
+  return <Catalog key="imdb" imdb catalog={catalog} club={club} onDetails={onDetails}/>;
 }
 function History({ catalog, club, onDetails, onRound }) {
   const {state}=useClub();
@@ -111,7 +119,7 @@ export function App() { return <ClubProvider><ClubScreen/></ClubProvider>; }
 function ClubScreen() {
   const live=useClub();
   const [data,setData] = useState(null); const [error,setError] = useState('');
-  const route = () => ['catalog','history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'round';
+  const route = () => ['catalog','imdb','history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'round';
   const [page,setPage] = useState(route); const [film,setFilm] = useState(null); const [reload,setReload] = useState(0);
   useEffect(() => { const handler=()=>{setPage(route());setFilm(null); window.scrollTo({top:0});}; window.addEventListener('hashchange',handler); return ()=>window.removeEventListener('hashchange',handler); }, []);
   useEffect(() => { const controller = new AbortController(); setError('');
@@ -122,8 +130,8 @@ function ClubScreen() {
   const catalog=data?{...data.catalog,films:[...data.catalog.films.map(f=>({...f,...live.state?.films?.find(extra=>extra.id===f.id)})),...(live.state?.films||[]).filter(f=>!data.catalog.films.some(base=>base.id===f.id))]}:null;
   const watched=club&&catalog?catalog.films.filter(f=>f.rank&&watchedIds(club).has(f.id)).length:0;
   const displayError=error||(!live.state?live.error:'');
-  return <><header className="site-header"><div className="header-inner"><a className="brand" href="#round" aria-label="Киноклуб — выбор фильма"><img src={asset('club-mark.png')} alt=""/><span>{club?.name || 'Киноклуб'}</span></a><nav aria-label="Основная навигация">{[['round','Выбор'],['catalog','Каталог 500'],['history','История']].map(([key,label])=><a href={`#${key}`} key={key} aria-current={page===key ? 'page' : undefined}>{label}</a>)}</nav><time className="today" dateTime={new Date().toISOString()}>{formatDate(new Date().toISOString())}</time></div></header>
-    <main id="main-content" className={`main-content page-${page}`}>{displayError ? <div className="empty-state" role="alert"><h1>Не удалось открыть киноклуб</h1><p>{displayError}</p><button className="primary-button" onClick={()=>setReload(n=>n+1)}>Попробовать ещё раз</button></div> : !data||!live.state ? <div className="empty-state" role="status"><FilmSlate size={44}/><p>Готовим кинозал…</p></div> : page==='round' ? <RoundView key={currentRound(club)?.id || 'empty'} catalog={catalog} club={club} onDetails={setFilm} onCatalog={()=>go('catalog')}/> : page==='catalog' ? <Catalog catalog={catalog} club={club} onDetails={setFilm}/> : <History catalog={catalog} club={club} onDetails={setFilm} onRound={()=>go('round')}/>}</main>
+  return <><header className="site-header"><div className="header-inner"><a className="brand" href="#round" aria-label="Киноклуб — выбор фильма"><img src={asset('club-mark.png')} alt=""/><span>{club?.name || 'Киноклуб'}</span></a><nav aria-label="Основная навигация">{[['round','Выбор'],['catalog','Каталог 500'],['imdb','IMDb'],['history','История']].map(([key,label])=><a href={`#${key}`} key={key} aria-current={page===key ? 'page' : undefined}>{label}</a>)}</nav><time className="today" dateTime={new Date().toISOString()}>{formatDate(new Date().toISOString())}</time></div></header>
+    <main id="main-content" className={`main-content page-${page}`}>{displayError ? <div className="empty-state" role="alert"><h1>Не удалось открыть киноклуб</h1><p>{displayError}</p><button className="primary-button" onClick={()=>setReload(n=>n+1)}>Попробовать ещё раз</button></div> : !data||!live.state ? <div className="empty-state" role="status"><FilmSlate size={44}/><p>Готовим кинозал…</p></div> : page==='round' ? <RoundView key={currentRound(club)?.id || 'empty'} catalog={catalog} club={club} onDetails={setFilm} onCatalog={()=>go('catalog')}/> : page==='imdb' ? <ImdbCatalog club={club} liveFilms={live.state?.films||[]} onDetails={setFilm}/> : page==='catalog' ? <Catalog key="letterboxd" catalog={catalog} club={club} onDetails={setFilm}/> : <History catalog={catalog} club={club} onDetails={setFilm} onRound={()=>go('round')}/>}</main>
     {data && <><aside className="progress-strip" aria-label="Прогресс клуба"><div className="progress-inner"><strong>Наш путь по Top 500</strong><progress value={watched} max="500" aria-label="Просмотрено фильмов"/><span>{watched} / 500</span><a className="text-link" href="#catalog">Перейти в каталог <ArrowRight size={19}/></a></div></aside><footer className="site-footer"><p>Кино, ради которого стоит собраться.</p><p><a href={catalog.source} target="_blank" rel="noreferrer">Список и сведения — Letterboxd</a><span> · </span><span>Данные фильмов — TMDB через Letterboxd</span></p></footer></>}
     {film && <MovieDialog key={film.id} film={film} club={club} onClose={()=>setFilm(null)}/>}
   </>;

@@ -35,6 +35,7 @@ export function filterFilms(films, { search = '', genre = '', decade = '', count
     && (!genre || f.genres.includes(genre)) && (!decade || Math.floor(f.year/10)*10 === Number(decade))
     && (!country || f.countries?.includes(country)) && durationMatches(f) && !watched.has(f.id));
   const sorters = { rank: (a,b) => a.rank-b.rank, title: (a,b) => titleOf(a).localeCompare(titleOf(b), 'ru'), year: (a,b) => (b.year || 0)-(a.year || 0), oldest: (a,b) => (a.year || Infinity)-(b.year || Infinity), runtime: (a,b) => (a.runtime || Infinity)-(b.runtime || Infinity), longest: (a,b) => (b.runtime || 0)-(a.runtime || 0), rating: (a,b) => (b.rating || 0)-(a.rating || 0) };
+  sorters.votes=(a,b)=>(b.imdbVotes||0)-(a.imdbVotes||0);
   return result.sort(sorters[sort] || sorters.rank);
 }
 export function validateData(catalog, club) {
