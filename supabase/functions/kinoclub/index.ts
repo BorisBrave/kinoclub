@@ -1,7 +1,9 @@
 import { createAnnotationEnricher } from './annotations.mjs';
+import { createSharedTranslator } from './translations.mjs';
 const cors = { 'Access-Control-Allow-Origin': 'https://borisbrave.github.io', 'Access-Control-Allow-Headers': 'content-type, authorization, apikey', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store', 'Vary':'Origin' };
 const allowed = new Set(['state','login','logout','vote','close','confirm','new-round','watched']);
 const enrichAnnotation=createAnnotationEnricher();
+const translateShared=createSharedTranslator();
 const digest = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 Deno.serve(async (req: Request) => {
   const origin=req.headers.get('Origin');
@@ -25,11 +27,18 @@ Deno.serve(async (req: Request) => {
     const response=await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/kinoclub_gateway`,{method:'POST',headers:dbHeaders,body:JSON.stringify({p:payload})});
     if(!response.ok) return new Response(JSON.stringify({error:'Не удалось сохранить действие. Попробуйте ещё раз.'}),{status:503,headers});
     const data=await response.json();
-    // Only the active triple needs Russian annotations. Public reads never write
-    // to the database; worker memory caches full texts and deduplicates requests.
+    // Only server-fetched annotations from the active triple may be cached.
+    // Phones receive shared Russian text rather than translating on every visit.
     const rounds=data.club?.rounds||[];
     const activeIds=new Set(rounds[rounds.length-1]?.candidateIds||[]);
     await Promise.all((data.films||[]).filter(film=>activeIds.has(film.id)).map(film=>enrichAnnotation(film)));
+    await Promise.all((data.films||[]).filter(film=>activeIds.has(film.id)&&!film.overviewRu).map(async film=>{
+      const ru=await translateShared(film);
+      if(!ru)return;
+      film.overviewRu=ru;
+      await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/kinoclub_cache_annotation`,{method:'POST',headers:dbHeaders,
+        body:JSON.stringify({p_round_id:rounds[rounds.length-1].id,p_film_id:film.id,p_annotation:{overview:film.overview,overviewRu:ru}}),signal:AbortSignal.timeout(3000)}).catch(()=>{});
+    }));
     if(input.action==='login' && data.ok) data.token=token;
     return new Response(JSON.stringify(data),{status:data.error?400:200,headers});
   } catch {

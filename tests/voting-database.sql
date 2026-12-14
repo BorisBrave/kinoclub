@@ -12,6 +12,11 @@ begin
     raise exception 'Browser roles must not call the server gateway';
   end if;
   if has_schema_privilege('anon','kinoclub_private','usage') then raise exception 'Private schema exposed'; end if;
+  if has_function_privilege('anon','public.kinoclub_cache_annotation(text,text,jsonb)','execute') or
+    has_function_privilege('authenticated','public.kinoclub_cache_annotation(text,text,jsonb)','execute') then
+    raise exception 'Translation cache exposed to browser roles';
+  end if;
+  if public.kinoclub_cache_annotation('stale','persona','{}') then raise exception 'Stale translation accepted'; end if;
   select data into original from kinoclub_private.room where id for update;
   r:=original->'rounds'->0;
   film_a:=r->'candidateIds'->>0; film_b:=r->'candidateIds'->>1;
@@ -58,6 +63,14 @@ begin
   if weights<>before_weights then raise exception 'Confirmation not idempotent'; end if;
   answer:=public.kinoclub_gateway(jsonb_build_object('action','vote','roundId','qa-round','choice',film_a,'tokenHash','qa-boris'));
   if answer->>'error' is null then raise exception 'Closed vote changed'; end if;
+  answer:=public.kinoclub_gateway('{"action":"new-round","roundId":"qa-round","tokenHash":"qa-boris"}');
+  if answer->>'error' is null then raise exception 'Unwatched winner replaced'; end if;
+  again:=public.kinoclub_gateway('{"action":"state"}');
+  if jsonb_array_length(again->'club'->'rounds')<>1 then raise exception 'Next films generated prematurely'; end if;
+  answer:=public.kinoclub_gateway('{"action":"watched","roundId":"qa-round","tokenHash":"qa-boris"}');
+  if jsonb_array_length(answer->'club'->'rounds')<>1 then raise exception 'Watching auto-generated next round'; end if;
+  again:=public.kinoclub_gateway('{"action":"new-round","roundId":"qa-round","tokenHash":"qa-dasha"}');
+  if again->>'error' is null then raise exception 'Non-admin generated next round'; end if;
   answer:=public.kinoclub_gateway('{"action":"new-round","roundId":"qa-round","tokenHash":"qa-boris"}');
   if jsonb_array_length(answer->'club'->'rounds')<>2 then raise exception 'Next round not created'; end if;
   if answer->'club'->'rounds'->1->'candidateIds' ? chosen then raise exception 'Winner returned to pool'; end if;

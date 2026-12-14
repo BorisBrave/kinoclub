@@ -70,3 +70,16 @@ test('an existing Russian annotation does not prevent missing posters from loadi
   const film={id:'example',imdbId:'tt123',overviewRu:'Русская аннотация.'};await enrich(film);
   assert.equal(film.overviewRu,'Русская аннотация.');assert.equal(film.poster,'https://example.com/poster.jpg');
 });
+import { createSharedTranslator } from '../supabase/functions/kinoclub/translations.mjs';
+
+test('shared server translation retries provider errors and keeps existing Russian text',async()=>{
+  let time=0,calls=0,broken=true;
+  const translate=createSharedTranslator(async()=>{calls++;return broken?{ok:false}:{ok:true,json:async()=>[[['Русская полная аннотация.']]]};},()=>time);
+  const film={id:'active',overview:'A complete English synopsis.',overviewIsExcerpt:false};
+  assert.equal(await translate(film),'');assert.equal(calls,2);
+  assert.equal(await translate(film),'');assert.equal(calls,2);
+  time=61000;broken=false;
+  assert.deepEqual(await Promise.all([translate(film),translate(film)]),['Русская полная аннотация.','Русская полная аннотация.']);assert.equal(calls,3);
+  assert.equal(await translate({...film,overviewRu:'Готовый перевод.'}),'Готовый перевод.');assert.equal(calls,3);
+  assert.equal(await translate({...film,overviewIsExcerpt:true}),'');
+});

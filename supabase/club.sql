@@ -117,6 +117,7 @@ begin
   s:=jsonb_set(s,array['rounds',idx::text],r);
   if a='new-round' or (a in ('vote','close') and r->>'outcome'='reroll') then
     if a='new-round' and r->>'confirmedAt' is null then return jsonb_build_object('error','Сначала подтвердите фильм для просмотра.'); end if;
+    if a='new-round' and r->>'watchedAt' is null then return jsonb_build_object('error','Сначала отметьте просмотр выбранного фильма.'); end if;
     select jsonb_agg(id) into ids from (
       select f.id from kinoclub_private.films f where source='letterboxd'
       and not exists(select 1 from jsonb_array_elements(s->'rounds') prev where prev->>'winnerId'=f.id)

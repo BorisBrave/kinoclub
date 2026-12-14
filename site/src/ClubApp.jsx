@@ -38,8 +38,8 @@ function MovieDialog({ film, club, onClose }) {
         <p className="detail-subtitle">{[film.year, film.runtime ? `${film.runtime} мин` : null, ...(film.countries || [])].filter(Boolean).join(' · ')}</p>
         <div className="detail-genres">{genresOf(film).map(g => <span key={g}>{g}</span>)}</div>
         <dl><div><dt>Режиссёр</dt><dd>{film.directors?.join(', ') || 'Нет данных'}</dd></div>{film.rating && <div><dt>Оценка {film.ratingSource||'Letterboxd'}</dt><dd className="rating">{film.rating.toFixed(2)} <span>/ {film.ratingSource==='IMDb'?10:5}</span></dd></div>}{film.imdbRating&&film.ratingSource!=='IMDb'&&<div><dt>Оценка IMDb</dt><dd>{film.imdbRating} / 10</dd></div>}</dl>
-        <h3>О чём фильм</h3><p className="overview" lang={active||overviewRu?'ru':'en'} aria-live="polite">{overviewRu || (active?(translationError||'Переводим аннотацию на русский…'):(film.overview||'Аннотация пока недоступна.'))}</p>
-        {active&&translationError&&<button className="text-link" onClick={()=>setTranslationAttempt(n=>n+1)}>Повторить перевод</button>}
+        <h3>О чём фильм</h3><p className="overview" lang={overviewRu?'ru':active&&!translationError?'ru':'en'} aria-live="polite">{overviewRu || (active&&!translationError?'Загружаем русскую аннотацию…':film.overview||'Аннотация пока недоступна.')}</p>
+        {active&&translationError&&<p className="small muted">Русский перевод временно недоступен. Пока показан оригинал.</p>}{active&&translationError&&<button className="text-link" onClick={()=>setTranslationAttempt(n=>n+1)}>Повторить перевод</button>}
         {active&&overviewRu&&!film.overviewRu&&<p className="small muted">Автоматический перевод аннотации.</p>}
         {!active&&!overviewRu&&film.overview&&<p className="small muted">{film.overviewIsExcerpt?'Фрагмент аннотации Letterboxd на английском. Полный текст — по ссылке на фильм.':'Аннотация Letterboxd на английском.'}</p>}
         {film.awards?.length > 0 && <><h3>Награды</h3><ul className="awards">{film.awards.map((a,i) => <li key={i}>{a.url ? <a href={a.url} target="_blank" rel="noreferrer">{a.text}</a> : a.text}</li>)}</ul></>}
@@ -73,6 +73,10 @@ function RoundView({ catalog, club, onDetails, onCatalog }) {
   function replay() { timers.current.forEach(clearTimeout); setRevealed([]); }
   const ballot = `${club.name} · Подборка от ${formatDate(round.createdAt)}\n\n` + films.map((f,i) => `${i+1}. ${titleOf(f)} (${f.year})\n${f.letterboxdUrl}`).join('\n\n');
   async function copy() { try { await navigator.clipboard.writeText(ballot); setCopied(true); setCopyError(false); timers.current.push(setTimeout(() => setCopied(false), 2500)); } catch { setCopyError(true); } }
+  if(round.winnerId){
+    const winner=films.find(f=>f.id===round.winnerId);
+    return <><section className="selected-film" aria-label="Выбранный фильм"><button className="selected-poster" onClick={()=>onDetails(winner)} aria-label={`О фильме «${titleOf(winner)}»`}><Poster film={winner}/></button><div className="selected-copy"><p className="eyebrow">{round.watchedAt?'ПОСМОТРЕЛИ ВМЕСТЕ':'НАШ СЛЕДУЮЩИЙ ПРОСМОТР'}</p><h1>{titleOf(winner)}</h1><p className="muted">{[winner.year,winner.directors?.join(', '),winner.runtime?`${winner.runtime} мин`:null].filter(Boolean).join(' · ')}</p><p className="selected-description">{round.watchedAt?'Фильм отмечен как просмотренный. Следующую подборку откроет Борис.':'Выбор сделан. Этот фильм остаётся здесь до просмотра; следующая подборка пока не создаётся.'}</p><button className="text-link" onClick={()=>onDetails(winner)}>О фильме <ArrowUpRight size={18}/></button></div></section><Voting round={round} films={films}/></>;
+  }
   return <><section className="round-heading"><div><p className="eyebrow">Подборка от {formatDate(round.createdAt)}</p><h1>Что смотрим дальше?</h1></div><p className="intro">Откройте три карточки.<br/>{' '}Выберите один фильм вместе.</p></section>
     {round.meetingDate && <p className="meeting-date"><CalendarBlank size={18}/> Встреча — {formatDate(round.meetingDate)}</p>}
     <section className="reveal-grid" aria-label="Три фильма текущего раунда">{films.map((film,i) => <RevealCard key={film.id} film={film} index={i} source={round.candidateSources?.[i]||(i<2?'letterboxd':'imdb')} open={revealed.includes(i)} onReveal={() => reveal(i)} onDetails={() => onDetails(film)} winner={round.winnerId === film.id}/>)}</section>
